@@ -1,0 +1,37 @@
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: legacy-architecture-agent
+  datasource:
+    url: ${DB_URL:jdbc:h2:file:./data/database;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;WRITE_DELAY=0}
+    username: ${DB_USER:sa}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+app:
+  repositories-root: ${REPOSITORIES_ROOT:./sample-projects}
+  snapshots-root: ${SNAPSHOTS_ROOT:./data/snapshots}
+  max-files: 1000
+  max-file-bytes: 262144
+  max-project-bytes: 20971520
+  max-steps: 20
+  max-tool-calls: 50
+  timeout-seconds: 180
+  max-context-chars: 80000
+  max-total-tokens: 100000
+  model:
+    provider: ${LLM_PROVIDER:demo}
+    name: ${LLM_MODEL:gpt-5.4-mini}
+    api-key: ${OPENAI_API_KEY:}
+    base-url: ${LLM_BASE_URL:https://api.openai.com/v1}

@@ -1,0 +1,9 @@
+target/
+data/
+sample-projects/
+.idea/
+.git/
+.env
+.env.*
+!.env.example
+*.log

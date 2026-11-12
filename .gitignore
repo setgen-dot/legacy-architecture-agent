@@ -1,0 +1,12 @@
+**/target/
+**/data/
+.env
+.env.*
+!.env.example
+.idea/
+*.iml
+.vscode/
+*.log
+**/sample-projects/*
+!**/sample-projects/demo-monolith/
+!**/sample-projects/demo-monolith/**
