@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: legacy-architecture-agent
+  servlet:
+    multipart:
+      max-file-size: 25MB
+      max-request-size: 26MB
   datasource:
     url: ${DB_URL:jdbc:h2:file:./data/database;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;WRITE_DELAY=0}
     username: ${DB_USER:sa}
@@ -32,6 +36,6 @@ app:
   max-total-tokens: 100000
   model:
     provider: ${LLM_PROVIDER:demo}
-    name: ${LLM_MODEL:gpt-5.4-mini}
+    name: ${LLM_MODEL:}
     api-key: ${OPENAI_API_KEY:}
-    base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
+    base-url: ${LLM_BASE_URL:}

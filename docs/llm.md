@@ -1,16 +1,46 @@
-# Настройка настоящей LLM
+# Настройка LLM
 
-Backend содержит адаптер OpenAI через Spring AI. Он отправляет запросы в Chat Completions API и возвращает ответы и вызовы инструментов собственному `AgentHarness`. Инструменты выполняет harness. Выбранная модель — `gpt-5.4-mini`.
+Backend вызывает Chat Completions через Spring AI. `AgentHarness` исполняет инструменты чтения и анализа кода, получает ответы модели и проверяет итоговый результат.
 
-## Получение ключа
+## DeepSeek в Docker
 
-1. Войдите в [OpenAI Platform](https://platform.openai.com/).
-2. Откройте [API keys](https://platform.openai.com/api-keys), выберите проект и создайте секретный API-ключ. Сохраните его: полное значение показывается при создании.
-3. Проверьте [Billing](https://platform.openai.com/settings/organization/billing/overview), доступные API-кредиты и ограничения проекта. Модель `gpt-5.4-mini` требует доступа к платному API.
+1. В [DeepSeek Platform](https://platform.deepseek.com/) создайте API-ключ и пополните баланс API.
+2. Откройте Docker Desktop. В PowerShell из корня проекта выполните:
 
-Справка: [официальный Quickstart](https://developers.openai.com/api/docs/quickstart), [API keys](https://developers.openai.com/api/docs/guides/api-keys), [модель и тарифы](https://developers.openai.com/api/docs/models/gpt-5.4-mini).
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   notepad .env
+   ```
 
-## Подключение в Docker
+3. В `.env` измените `LLM_PROVIDER` и заполните `DEEPSEEK_API_KEY`. Модель и адрес можно оставить пустыми:
+
+   ```dotenv
+   LLM_PROVIDER=deepseek
+   DEEPSEEK_API_KEY=ваш_ключ_DeepSeek
+   LLM_MODEL=
+   LLM_BASE_URL=
+   ```
+
+   Приложение выберет `deepseek-flash` и `https://api.deepseek.com`. Если раньше был настроен другой провайдер, проверьте, что старые значения `LLM_MODEL` и `LLM_BASE_URL` очищены. Ключ нужен только в локальном `.env`. Этот файл исключён из Git.
+
+4. Пересоберите и запустите контейнеры:
+
+   ```powershell
+   docker compose up -d --build --wait
+   Invoke-RestMethod http://127.0.0.1:3000/api/v1/info | Select-Object provider, model
+   ```
+
+   В ответе ожидаются `deepseek` и `deepseek-flash`. Этот запрос проверяет выбранный режим без расхода токенов.
+
+5. Откройте http://127.0.0.1:3000. Нажмите «Подключить пример» и «Запустить исследование». При успешном ответе DeepSeek в новом запуске появятся вызовы инструментов и расход токенов. Используйте для исследования исходники, которые можно передавать внешнему провайдеру.
+
+Поддерживаемые модели и цены приведены в [документации DeepSeek](https://api-docs.deepseek.com/quick_start/pricing/).
+
+## DeepSeek без Docker
+
+Установите `LLM_PROVIDER=deepseek` и `DEEPSEEK_API_KEY` в окружении процесса перед запуском `scripts/start-backend.ps1`. Обычный запуск Java не читает `.env`. Для демонстрационного режима выберите `LLM_PROVIDER=demo`.
+
+## Альтернативный провайдер OpenAI
 
 Запустите Docker Desktop. В PowerShell из корня проекта:
 
@@ -35,29 +65,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\configure-llm.ps1
 
 Для проверки и сохранения без Docker: `.\scripts\configure-llm.ps1 -NoStart`. Для другой совместимой модели: `.\scripts\configure-llm.ps1 -Model <model-id>`; совместимость необходимо проверить отдельно.
 
-## Проверка в приложении
-
-Откройте http://127.0.0.1:3000 и запустите **новое** исследование проекта. Завершённые demo-запуски сохраняют прежний режим и результат. В новом запуске должны появиться `openai`, выбранная модель, журнал инструментов и расход токенов. Успешный пробный запрос проверяет API и function calling; полноценное исследование дополнительно проверяет цикл harness и валидацию результата.
-
-```powershell
-Invoke-RestMethod http://127.0.0.1:8080/api/v1/info |
-    Select-Object provider, model
-```
-
-Если порты изменены в `.env`, используйте соответствующие адреса.
-
-## Ошибки
+## Ошибки DeepSeek
 
 | Код | Что проверить |
 |---|---|
-| 401 | Правильность ключа, не отозван ли он |
-| 403 | Разрешения проекта, доступ к модели и поддерживаемый регион |
-| 404 | Название модели и доступ к ней |
-| 429 | API-кредиты, лимит расходов и частоту запросов |
-| Нет HTTP-кода | Доступ к API по сети и тайм-аут |
-
-При ошибке пробного запроса скрипт не меняет `.env` и не перезапускает приложение. Он не выводит ключ и исходное тело ошибки провайдера.
-
-## Состояние на момент настройки
-
-Адаптер проверяется локальными тестами HTTP-протокола. Для реальной проверки нужен пользовательский API-ключ. Пока ключ не добавлен и скрипт не выполнен успешно, запущенное приложение остаётся в режиме `demo`.
+| 401 | Правильность и актуальность API-ключа |
+| 402 | Баланс API |
+| 429 | Частоту запросов |
+| Нет HTTP-кода | Сетевой доступ backend к `api.deepseek.com` |

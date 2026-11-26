@@ -1095,6 +1095,20 @@ select {
   margin: 18px 0 8px;
   color: #597151;
 }
+.project-form select {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid #dbe4dd;
+  border-radius: 7px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.project-form select:focus-visible {
+  outline: 2px solid #a8c8b7;
+  outline-offset: 2px;
+}
 .input-icon {
   display: flex;
   align-items: center;

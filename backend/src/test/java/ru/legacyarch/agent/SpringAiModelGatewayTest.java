@@ -5,7 +5,8 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.*;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.UserMessage;
 import ru.legacyarch.config.*;
 import ru.legacyarch.util.JsonCodec;
@@ -13,11 +14,16 @@ import ru.legacyarch.tools.RepositoryTools;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SpringAiModelGatewayTest {
-    @Test void adapterReturnsRequestedToolsWithoutExecutingAnAutomaticLoop() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"openai", "deepseek"})
+    void adapterReturnsRequestedToolsWithoutExecutingAnAutomaticLoop(String provider) throws Exception {
         var requests = new AtomicInteger();
         var body = new AtomicReference<String>();
+        var authorization = new AtomicReference<String>();
+        String basePath = provider.equals("deepseek") ? "" : "/v1";
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/chat/completions", exchange -> {
+        server.createContext(basePath + "/chat/completions", exchange -> {
+            authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
             requests.incrementAndGet();
             body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             byte[] response = """
@@ -33,16 +39,24 @@ class SpringAiModelGatewayTest {
         });
         server.start();
         try {
-            var props = new AgentProperties.Model("openai", "test-model", "test-key", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+            var props = new AgentProperties.Model(provider, "test-model", "test-key", "http://127.0.0.1:" + server.getAddress().getPort() + basePath);
             var gateway = new SpringAiModelGateway(props);
             var turn = gateway.next(List.of(new UserMessage("Inspect project")), new RepositoryTools(new JsonCodec()).definitions());
             assertEquals(1, requests.get());
             assertEquals("list_files", turn.message().getToolCalls().getFirst().name());
             assertEquals(10, turn.inputTokens());
             assertEquals(5, turn.outputTokens());
-            assertEquals("test-model", new JsonCodec().tree(body.get()).path("model").asText());
+            var payload = new JsonCodec().tree(body.get());
+            assertEquals("Bearer test-key", authorization.get());
+            assertEquals("test-model", payload.path("model").asText());
             assertTrue(body.get().contains("analyze_java"));
-            assertEquals(6000, new JsonCodec().tree(body.get()).path("max_completion_tokens").asInt());
+            if (provider.equals("deepseek")) {
+                assertEquals("disabled", payload.path("thinking").path("type").asText());
+                assertEquals(6000, payload.path("max_tokens").asInt());
+                assertFalse(payload.has("max_completion_tokens"));
+            } else {
+                assertEquals(6000, payload.path("max_completion_tokens").asInt());
+            }
         } finally { server.stop(0); }
     }
 }

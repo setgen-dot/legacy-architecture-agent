@@ -14,12 +14,20 @@ import ru.legacyarch.tools.RepositoryTools.Definition;
 public final class SpringAiModelGateway implements ModelGateway {
     private final OpenAiChatModel model;
     public SpringAiModelGateway(AgentProperties.Model props) {
-        if (props.apiKey() == null || props.apiKey().isBlank())
-            throw new IllegalArgumentException("OPENAI_API_KEY is required when LLM_PROVIDER=openai");
-        var options = OpenAiChatOptions.builder().apiKey(props.apiKey())
-            .baseUrl(props.baseUrl()).model(props.name()).maxCompletionTokens(6000)
-            .timeout(Duration.ofSeconds(45)).maxRetries(0).parallelToolCalls(false).build();
-        model = OpenAiChatModel.builder().options(options).build();
+        boolean deepSeek = "deepseek".equals(props.provider());
+        if (props.apiKey() == null || props.apiKey().isBlank()) {
+            String keyName = deepSeek ? "DEEPSEEK_API_KEY" : "OPENAI_API_KEY";
+            throw new IllegalArgumentException(keyName + " is required when LLM_PROVIDER=" + props.provider());
+        }
+        var options = OpenAiChatOptions.builder().apiKey(props.apiKey().strip())
+            .baseUrl(props.baseUrl()).model(props.name())
+            .timeout(Duration.ofSeconds(45)).maxRetries(0);
+        if (deepSeek) {
+            options.maxTokens(6000).extraBody(Map.of("thinking", Map.of("type", "disabled")));
+        } else {
+            options.maxCompletionTokens(6000).parallelToolCalls(false);
+        }
+        model = OpenAiChatModel.builder().options(options.build()).build();
     }
     @Override public Turn next(List<Message> history, List<Definition> tools) {
         List<ToolCallback> callbacks = tools.stream().map(definition -> (ToolCallback) new ToolCallback() {

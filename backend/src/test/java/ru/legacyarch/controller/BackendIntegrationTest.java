@@ -1,10 +1,13 @@
 package ru.legacyarch.controller;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.*;
 import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -84,6 +87,53 @@ class BackendIntegrationTest {
         assertEquals("COMPLETED", json.tree(cancel.body()).path("status").asText());
         assertEquals(400, request("GET", "/api/v1/runs/" + id + "/source?path=../manifest.json", null).statusCode());
     }
+    @Test void importsZipAndAnalyzesTheRegisteredProject() throws Exception {
+        var imported = uploadZip("example/src/Example.java");
+        assertEquals(201, imported.statusCode(), imported.body());
+        String project = json.tree(imported.body()).path("id").asText();
+        var created = request("POST", "/api/v1/projects/" + project + "/runs", "{\"task\":\"Describe architecture\"}");
+        assertEquals(202, created.statusCode(), created.body());
+        String run = json.tree(created.body()).path("id").asText();
+        String status = "";
+        long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+        do {
+            var response = request("GET", "/api/v1/runs/" + run, null);
+            status = json.tree(response.body()).path("status").asText();
+            if (!Set.of("QUEUED", "RUNNING").contains(status)) break;
+            Thread.sleep(50);
+        } while (System.nanoTime() < deadline);
+        assertEquals("COMPLETED", status);
+        assertEquals(200, request("GET", "/api/v1/runs/" + run + "/source?path=example/src/Example.java", null).statusCode());
+    }
+
+    @Test void rejectsZipPathsOutsideTheProjectAndUnapprovedGitHosts() throws Exception {
+        var rejected = uploadZip("../escape.java");
+        assertEquals(400, rejected.statusCode(), rejected.body());
+        assertFalse(Files.exists(ROOT.resolve("imports/escape.java")));
+        var git = request("POST", "/api/v1/projects/import/git",
+                "{\"name\":\"Example\",\"url\":\"https://github.com@127.0.0.1/org/repo.git\"}");
+        assertEquals(400, git.statusCode(), git.body());
+    }
+
+    private HttpResponse<String> uploadZip(String entryName) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry(entryName));
+            zip.write("package demo; public class Example {}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        String boundary = "project-import-test";
+        var body = HttpRequest.BodyPublishers.concat(
+                HttpRequest.BodyPublishers.ofString("--" + boundary
+                        + "\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nUploaded\r\n--" + boundary
+                        + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"project.zip\""
+                        + "\r\nContent-Type: application/zip\r\n\r\n"),
+                HttpRequest.BodyPublishers.ofByteArray(bytes.toByteArray()),
+                HttpRequest.BodyPublishers.ofString("\r\n--" + boundary + "--\r\n"));
+        return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/projects/import/zip"))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .timeout(Duration.ofSeconds(10)).POST(body).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     @Test void invalidPathsBodiesAndMissingResourcesReturnClientErrors() throws Exception {
         assertEquals(400, request("POST", "/api/v1/projects", "{\"name\":\"Escape\",\"path\":\"../../\"}").statusCode());
         var invalid = request("POST", "/api/v1/projects", "{\"name\":\"\",\"path\":\"example\"}");

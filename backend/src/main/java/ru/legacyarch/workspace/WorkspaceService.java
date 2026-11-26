@@ -29,10 +29,28 @@ public class WorkspaceService {
         return source;
     }
 
+    public Path importsRoot() {
+        return props.snapshotsRoot().toAbsolutePath().normalize().resolveSibling("imports");
+    }
+
+    static boolean isExcludedDirectory(String name) {
+        return IGNORED.contains(name);
+    }
+
+    static boolean isSupportedFile(String name) {
+        int dot = name.lastIndexOf('.');
+        return !name.startsWith(".") && dot >= 0
+                && EXTENSIONS.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT));
+    }
+
     public Snapshot snapshot(Path source, UUID runId, Runnable check) throws IOException {
         Path root = props.repositoriesRoot().toRealPath();
         source = source.toRealPath();
-        if (!source.startsWith(root)) throw new IllegalArgumentException("Project is outside repository root");
+        Path imports = importsRoot();
+        boolean imported = Files.isDirectory(imports, LinkOption.NOFOLLOW_LINKS)
+                && source.startsWith(imports.toRealPath());
+        if (!source.startsWith(root) && !imported)
+            throw new IllegalArgumentException("Project is outside repository root");
         Path storage = props.snapshotsRoot().toAbsolutePath().normalize();
         if (storage.startsWith(source) || source.startsWith(storage))
             throw new IllegalArgumentException("Snapshot storage and project directory must not overlap");
@@ -46,16 +64,14 @@ public class WorkspaceService {
             @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                 check.run();
                 if (++visited[0] > props.maxFiles() * 20L) throw new IllegalArgumentException("Project has too many filesystem entries");
-                return !dir.equals(sourceRoot) && (IGNORED.contains(dir.getFileName().toString()) || Files.isSymbolicLink(dir))
+                return !dir.equals(sourceRoot) && (isExcludedDirectory(dir.getFileName().toString()) || Files.isSymbolicLink(dir))
                         ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
             }
             @Override public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                 check.run();
                 if (++visited[0] > props.maxFiles() * 20L) throw new IllegalArgumentException("Project has too many filesystem entries");
-                String name = file.getFileName().toString();
-                int dot = name.lastIndexOf('.');
-                if (Files.isSymbolicLink(file) || !attrs.isRegularFile() || name.startsWith(".")
-                        || dot < 0 || !EXTENSIONS.contains(name.substring(dot + 1).toLowerCase(Locale.ROOT))) return FileVisitResult.CONTINUE;
+                if (Files.isSymbolicLink(file) || !attrs.isRegularFile()
+                        || !isSupportedFile(file.getFileName().toString())) return FileVisitResult.CONTINUE;
                 if (manifest.size() >= props.maxFiles()) throw new IllegalArgumentException("Project exceeds max-files limit");
                 if (attrs.size() > props.maxFileBytes()) throw new IllegalArgumentException("File exceeds size limit: " + sourceRoot.relativize(file));
                 byte[] bytes;

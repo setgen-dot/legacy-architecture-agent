@@ -10,6 +10,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import ru.legacyarch.dto.response.ErrorResponse;
 import ru.legacyarch.dto.response.FieldErrorResponse;
 import ru.legacyarch.dto.response.ValidationErrorResponse;
@@ -62,6 +63,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleSnapshotNotReady(SnapshotNotReadyException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse("SNAPSHOT_NOT_READY", exception.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleUploadTooLarge(MaxUploadSizeExceededException exception) {
+        return ResponseEntity.status(413)
+                .body(new ErrorResponse("ARCHIVE_TOO_LARGE", "Размер ZIP превышает 25 МиБ."));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

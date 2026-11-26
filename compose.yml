@@ -34,9 +34,10 @@ services:
       REPOSITORIES_ROOT: /app/sample-projects
       SNAPSHOTS_ROOT: /app/data/snapshots
       LLM_PROVIDER: ${LLM_PROVIDER:-demo}
-      LLM_MODEL: ${LLM_MODEL:-gpt-5.4-mini}
+      LLM_MODEL: ${LLM_MODEL:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=70
     volumes:
       - snapshots:/app/data

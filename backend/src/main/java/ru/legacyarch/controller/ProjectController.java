@@ -6,9 +6,12 @@ import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import ru.legacyarch.dto.request.CreateProjectRequest;
+import ru.legacyarch.dto.request.ImportGitProjectRequest;
 import ru.legacyarch.dto.request.StartAnalysisRequest;
 import ru.legacyarch.dto.response.AnalysisRunResponse;
 import ru.legacyarch.dto.response.ProjectResponse;
@@ -25,7 +28,22 @@ public class ProjectController {
 
     @PostMapping
     public ResponseEntity<ProjectResponse> create(@RequestBody @Valid CreateProjectRequest request) throws IOException {
-        ProjectResponse response = projectService.create(request);
+        return created(projectService.create(request));
+    }
+
+    @PostMapping(value = "/import/zip", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ProjectResponse> importZip(@RequestParam String name, @RequestPart MultipartFile file)
+            throws IOException {
+        return created(projectService.importZip(name, file));
+    }
+
+    @PostMapping(value = "/import/git", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ProjectResponse> importGit(@RequestBody @Valid ImportGitProjectRequest request)
+            throws IOException {
+        return created(projectService.importGit(request));
+    }
+
+    private ResponseEntity<ProjectResponse> created(ProjectResponse response) {
         return ResponseEntity.created(URI.create("/api/v1/projects/" + response.id())).body(response);
     }
 
