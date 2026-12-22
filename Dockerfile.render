@@ -1,0 +1,42 @@
+FROM node:24-alpine AS frontend-build
+WORKDIR /build
+RUN npm install -g pnpm@11.25.0
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/index.html frontend/tsconfig.json frontend/vite.config.ts ./
+COPY frontend/public ./public
+COPY frontend/src ./src
+RUN pnpm build
+
+FROM maven:3.9.11-eclipse-temurin-21 AS backend-build
+WORKDIR /build
+COPY backend/pom.xml ./
+COPY backend/src ./src
+RUN mvn -B -ntp package -DskipTests
+
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git nginx tini util-linux \
+ && rm -rf /var/lib/apt/lists/* \
+ && install -d -o 10001 -g 10001 /app/data
+COPY --from=backend-build /build/target/legacy-architecture-backend-0.1.0-SNAPSHOT.jar /app/app.jar
+COPY --from=frontend-build /build/dist /usr/share/nginx/html
+COPY backend/sample-projects /app/sample-projects
+COPY frontend/nginx.conf /tmp/render-nginx.conf
+RUN sed -e 's/listen 80;/listen 10000;/' \
+ -e 's|http://backend:8080|http://127.0.0.1:8080|' \
+ -e '/location = \/health {/,/^    }/c\    location = /health { proxy_pass http://127.0.0.1:8080/actuator/health; }' \
+ /tmp/render-nginx.conf > /etc/nginx/sites-enabled/default \
+ && sed -i 's/worker_processes auto;/worker_processes 1;/' /etc/nginx/nginx.conf \
+ && nginx -t
+RUN printf '%s\n' '#!/bin/bash' 'set -euo pipefail' \
+ 'setpriv --reuid=10001 --regid=10001 --clear-groups java -jar /app/app.jar &' \
+ 'backend=$!' 'nginx -g "daemon off;" &' 'proxy=$!' \
+ 'trap '\''kill "$backend" "$proxy" 2>/dev/null || true; wait || true'\'' EXIT' \
+ 'trap '\''exit 0'\'' TERM INT' 'wait -n "$backend" "$proxy"' \
+ > /usr/local/bin/start-render && chmod +x /usr/local/bin/start-render
+ENV PORT=10000 SERVER_ADDRESS=127.0.0.1 SERVER_PORT=8080 LLM_PROVIDER=demo HOME=/app/data
+ENV JAVA_TOOL_OPTIONS="-Xmx224m -XX:ActiveProcessorCount=1"
+EXPOSE 10000
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/start-render"]
